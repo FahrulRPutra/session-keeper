@@ -23,7 +23,7 @@ HEALTH_PATH = "/healthz"
 
 config = load_config(CONFIG_PATH)
 keeper = SessionKeeper(config)
-mcp = FastMCP("session-keeper", stateless_http=True)
+mcp = FastMCP("session-keeper", stateless_http=True, json_response=True)
 
 
 @mcp.tool()
