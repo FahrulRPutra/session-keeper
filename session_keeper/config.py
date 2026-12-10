@@ -11,6 +11,8 @@ DEFAULT_LOGIN_URL_PATTERNS = ("accounts.google.com", "/login")
 DEFAULT_REFRESH_INTERVAL_SECONDS = 300
 DEFAULT_SETTLE_SECONDS = 5
 DEFAULT_LOGIN_RECHECK_SECONDS = 30
+DEFAULT_LOGIN_PAUSE_SECONDS = 300
+DEFAULT_CONFIG_WATCH_SECONDS = 5
 
 
 class ConfigError(ValueError):
@@ -50,6 +52,8 @@ class Config:
     profile_dir: str = "/data/profile"
     session_cookies_file: str = "/data/session-cookies.json"
     login_recheck_seconds: int = DEFAULT_LOGIN_RECHECK_SECONDS
+    login_pause_seconds: int = DEFAULT_LOGIN_PAUSE_SECONDS
+    config_watch_seconds: int = DEFAULT_CONFIG_WATCH_SECONDS
 
     def site(self, name: str) -> Site:
         for site in self.sites:
@@ -79,14 +83,16 @@ def parse_config(raw: dict) -> Config:
         settle_seconds=int(raw.get("settle_seconds", DEFAULT_SETTLE_SECONDS)),
         profile_dir=str(raw.get("profile_dir", "/data/profile")),
         session_cookies_file=str(raw.get("session_cookies_file", "/data/session-cookies.json")),
-        login_recheck_seconds=_parse_login_recheck_seconds(raw),
+        login_recheck_seconds=_parse_off_or_seconds(raw, "login_recheck_seconds", DEFAULT_LOGIN_RECHECK_SECONDS),
+        login_pause_seconds=_parse_off_or_seconds(raw, "login_pause_seconds", DEFAULT_LOGIN_PAUSE_SECONDS),
+        config_watch_seconds=_parse_off_or_seconds(raw, "config_watch_seconds", DEFAULT_CONFIG_WATCH_SECONDS),
     )
 
 
-def _parse_login_recheck_seconds(raw: dict) -> int:
-    seconds = int(raw.get("login_recheck_seconds", DEFAULT_LOGIN_RECHECK_SECONDS))
+def _parse_off_or_seconds(raw: dict, key: str, default: int) -> int:
+    seconds = int(raw.get(key, default))
     if seconds < 0:
-        raise ConfigError("login_recheck_seconds must be 0 (off) or more")
+        raise ConfigError(f"{key} must be 0 (off) or more")
     return seconds
 
 

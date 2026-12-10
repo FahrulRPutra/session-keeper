@@ -1,6 +1,6 @@
 .git
 .env
-config.yaml
+config/
 data/
 .venv/
 __pycache__/

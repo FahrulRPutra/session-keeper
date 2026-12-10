@@ -7,7 +7,7 @@ services:
       - "127.0.0.1:6080:6080"
       - "127.0.0.1:8787:8787"
     volumes:
-      - ./config.yaml:/config/config.yaml:ro
+      - ./config:/config:ro
       - profile:/data
     shm_size: "1gb"
     restart: unless-stopped

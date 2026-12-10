@@ -6,23 +6,24 @@ import logging
 import os
 
 import uvicorn
+import yaml
 from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from session_keeper.config import load_config
+from session_keeper.config import ConfigError, load_config
 from session_keeper.keeper import SessionKeeper
 
 log = logging.getLogger("session_keeper")
 
 CONFIG_PATH = os.environ.get("SESSION_KEEPER_CONFIG", "/config/config.yaml")
+CONFIG_ERRORS = (ConfigError, OSError, ValueError, TypeError, KeyError, yaml.YAMLError)
 HOST = os.environ.get("SESSION_KEEPER_HOST", "0.0.0.0")
 PORT = int(os.environ.get("SESSION_KEEPER_PORT", "8787"))
 TOKEN = os.environ.get("SESSION_KEEPER_TOKEN", "")
 HEALTH_PATH = "/healthz"
 
-config = load_config(CONFIG_PATH)
-keeper = SessionKeeper(config)
+keeper = SessionKeeper(load_config(CONFIG_PATH))
 mcp = FastMCP("session-keeper", stateless_http=True, json_response=True)
 
 
@@ -38,7 +39,7 @@ def get_credential(site: str) -> dict:
 
     `value` and `header` are filled only when `status` is `ok` (the session was valid at `refreshed_at`).
     """
-    config.site(site)
+    keeper.config.site(site)
     return keeper.states[site].public(include_value=True)
 
 
@@ -47,6 +48,44 @@ async def refresh(site: str) -> dict:
     """Refresh one site now (open it in the browser, re-read the credential) and return its status."""
     state = await keeper.refresh(site)
     return state.public(include_value=False)
+
+
+@mcp.tool()
+async def reload_config() -> dict:
+    """Re-read config.yaml without restarting the browser, so no login is lost.
+
+    New and changed sites are refreshed right away; removed sites are dropped. An invalid file is rejected and the
+    current config stays. profile_dir and session_cookies_file still need a restart (listed in restart_needed).
+    """
+    return await reload_config_from_file()
+
+
+async def reload_config_from_file() -> dict:
+    try:
+        new_config = load_config(CONFIG_PATH)
+    except CONFIG_ERRORS as exc:
+        log.warning("config reload rejected: %s: %s", type(exc).__name__, exc)
+        return {"reloaded": False, "error": f"{type(exc).__name__}: {exc}"}
+    return {"reloaded": True, **await keeper.apply_config(new_config)}
+
+
+async def watch_config_file() -> None:
+    last_seen = _config_mtime()
+    while keeper.config.config_watch_seconds > 0:
+        await asyncio.sleep(keeper.config.config_watch_seconds)
+        current = _config_mtime()
+        if current is None or current == last_seen:
+            continue
+        last_seen = current
+        log.info("config file changed, reloading")
+        await reload_config_from_file()
+
+
+def _config_mtime():
+    try:
+        return os.stat(CONFIG_PATH).st_mtime_ns
+    except OSError:  # an editor may be mid-save; try again on the next tick
+        return None
 
 
 @mcp.custom_route(HEALTH_PATH, methods=["GET"])
@@ -80,7 +119,7 @@ async def main() -> None:
     server = uvicorn.Server(uvicorn.Config(require_token(mcp.streamable_http_app()), host=HOST, port=PORT,
                                            log_level="warning"))
     try:
-        await asyncio.gather(server.serve(), keeper.run_forever())
+        await asyncio.gather(server.serve(), keeper.run_forever(), watch_config_file())
     finally:
         await keeper.stop()
 

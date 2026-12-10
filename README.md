@@ -16,16 +16,17 @@ anyone local ──► http://localhost:8787/healthz    (per-site status, no cre
 ## Run
 
 ```sh
-cp config.example.yaml config.yaml          # list your sites
+mkdir -p config && cp config.example.yaml config/config.yaml   # list your sites
 cp .env.example .env                        # set SESSION_KEEPER_TOKEN and VNC_PASSWORD
 docker compose up -d --build
 open http://localhost:6080/vnc.html         # password: VNC_PASSWORD
 ```
 
-In the noVNC window, open each site in the browser and log in. Then ask the keeper to refresh (the `refresh` tool) or
-wait: while a site with a `check` is `login_needed`, its check URL is probed every `login_recheck_seconds` with a
-plain request (no tab), and the site is refreshed as soon as the probe passes. Sites without a `check` wait for the
-next full refresh, because a page can load fine while its login happens later in JavaScript. `GET /healthz` turns from `login_needed` to `ok` per site.
+When a site needs login, its tab stays open in the noVNC window on the login page; log in there. While that tab is
+younger than `login_pause_seconds`, other sites' refreshes are deferred so no tab pops up while you type. The keeper
+notices the login without opening another tab: a site with a `check` has its check URL probed every
+`login_recheck_seconds`; a site without one is done once its login tab leaves the login page. It is then refreshed and
+its tab closed. `GET /healthz` turns from `login_needed` to `ok` per site.
 
 The login lives in the `profile` Docker volume and survives restarts. Cookies without an expiry date, which Chromium
 drops on exit, are saved after every refresh to `/data/session-cookies.json` (mode 600) and restored on start.
@@ -33,10 +34,16 @@ drops on exit, are saved after every refresh to `/data/session-cookies.json` (mo
 
 ## Config
 
+The config is `config/config.yaml`. The folder, not the file, is mounted: many editors save by replacing the
+file, which a single-file mount would not follow. Edits apply within `config_watch_seconds`, or at once with the
+`reload_config` tool, without restarting the browser.
+
 ```yaml
 refresh_interval_seconds: 300   # how often every site is reopened
 settle_seconds: 5               # wait after page load before reading the credential
 login_recheck_seconds: 30       # while a site needs login, probe it this often (0 = off)
+login_pause_seconds: 300       # defer other refreshes while a login tab is this young (0 = never)
+config_watch_seconds: 5        # reload config/config.yaml when it changes (0 = off)
 sites:
   - name: grafana               # what agents ask for
     url: https://grafana.example.com/        # page opened on every refresh
@@ -64,6 +71,7 @@ included.
 | `list_sites()` | every site's `status`, `refreshed_at`, `final_url`, `error`; no credentials |
 | `get_credential(site)` | the same plus `value` (raw credential) and `header` (ready-to-send header line); both are empty unless `status` is `ok` |
 | `refresh(site)` | refreshes one site now; returns its status without the credential |
+| `reload_config()` | re-reads `config/config.yaml` without restarting the browser; returns `changed`, `removed` and `restart_needed`, or the error if the file is invalid |
 
 `status` is `ok`, `login_needed` (redirected to a login page, check failed, or no credential found), `error`, or
 `pending` (not refreshed yet). Only use a credential whose status is `ok`.
@@ -88,8 +96,7 @@ claude mcp add --transport http session-keeper http://localhost:8787/mcp/ \
 - It cannot do the login for you. When a site's SSO session itself expires, `status` becomes `login_needed`; log in
   again through noVNC.
 - While the container is stopped or the machine sleeps, nothing refreshes.
-- Refreshes open and close tabs in the same browser you log in from; if one appears while you type, switch back to
-  your tab.
+- `profile_dir` and `session_cookies_file` only change on restart; every other setting reloads live.
 - Google may challenge sign-ins from this browser. The automation flag is removed, but it is not a regular Chrome.
 
 ## Develop
