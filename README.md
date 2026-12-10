@@ -62,7 +62,7 @@ included.
 | Tool | Returns |
 |---|---|
 | `list_sites()` | every site's `status`, `refreshed_at`, `final_url`, `error`; no credentials |
-| `get_credential(site)` | the same plus `value` (raw credential) and `header` (ready-to-send header line) |
+| `get_credential(site)` | the same plus `value` (raw credential) and `header` (ready-to-send header line); both are empty unless `status` is `ok` |
 | `refresh(site)` | refreshes one site now; returns its status without the credential |
 
 `status` is `ok`, `login_needed` (redirected to a login page, check failed, or no credential found), `error`, or

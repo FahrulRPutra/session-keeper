@@ -14,6 +14,7 @@ from session_keeper.config import Config, Site
 from session_keeper.extract import (
     STATUS_ERROR,
     STATUS_LOGIN_NEEDED,
+    STATUS_OK,
     STATUS_PENDING,
     cookie_header,
     ready_header,
@@ -44,6 +45,9 @@ class SiteState:
         if not include_value:
             data.pop("value")
             data.pop("header")
+        elif self.status != STATUS_OK:
+            data["value"] = ""
+            data["header"] = None
         return data
 
 

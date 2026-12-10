@@ -36,7 +36,7 @@ def list_sites() -> list[dict]:
 def get_credential(site: str) -> dict:
     """Return the latest credential for a site: the raw value and a ready-to-send header line.
 
-    Check `status` first: only `ok` means the session was valid at `refreshed_at`.
+    `value` and `header` are filled only when `status` is `ok` (the session was valid at `refreshed_at`).
     """
     config.site(site)
     return keeper.states[site].public(include_value=True)
