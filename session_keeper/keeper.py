@@ -13,6 +13,7 @@ from playwright.async_api import BrowserContext, Page, Playwright, async_playwri
 from session_keeper.config import Config, Site
 from session_keeper.extract import (
     STATUS_ERROR,
+    STATUS_LOGIN_NEEDED,
     STATUS_PENDING,
     cookie_header,
     ready_header,
@@ -90,13 +91,43 @@ class SessionKeeper:
             await self._playwright.stop()
 
     async def run_forever(self) -> None:
+        loop = asyncio.get_running_loop()
+        next_full_refresh = loop.time()
         while True:
-            await self.refresh_all()
-            await asyncio.sleep(self.config.refresh_interval_seconds)
+            if loop.time() >= next_full_refresh:
+                await self.refresh_all()
+                next_full_refresh = loop.time() + self.config.refresh_interval_seconds
+            else:
+                await self.recheck_login_needed()
+            await asyncio.sleep(seconds_until_next_check(
+                seconds_until_full_refresh=next_full_refresh - loop.time(),
+                login_recheck_seconds=self.config.login_recheck_seconds,
+                waiting_for_login=self._waiting_for_login(),
+            ))
 
     async def refresh_all(self) -> None:
         for site in self.config.sites:
             await self.refresh(site.name)
+
+    async def recheck_login_needed(self) -> None:
+        for site in sites_awaiting_login(self.config.sites, self.states):
+            if await self._probe_logged_in(site):
+                await self.refresh(site.name)
+
+    def _waiting_for_login(self) -> bool:
+        return bool(sites_awaiting_login(self.config.sites, self.states))
+
+    async def _probe_logged_in(self, site: Site) -> bool:
+        # A plain request instead of a tab, so the browser you are logging in with is left alone.
+        async with self._lock:
+            try:
+                response = await self._context.request.get(site.check.url, max_redirects=0)
+            except Exception as exc:  # a failed probe means "not yet"; the next full refresh reports errors
+                log.info("login probe failed site=%s error=%s", site.name, type(exc).__name__)
+                return False
+        logged_in = response.status == site.check.expect_status
+        log.info("login probe site=%s status=%d logged_in=%s", site.name, response.status, logged_in)
+        return logged_in
 
     async def refresh(self, name: str) -> SiteState:
         site = self.config.site(name)
@@ -173,3 +204,15 @@ def _without_query(url: str) -> str:
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def seconds_until_next_check(seconds_until_full_refresh: float, login_recheck_seconds: int,
+                             waiting_for_login: bool) -> float:
+    remaining = max(0.0, seconds_until_full_refresh)
+    if waiting_for_login and login_recheck_seconds > 0:
+        return min(remaining, login_recheck_seconds)
+    return remaining
+
+
+def sites_awaiting_login(sites: tuple[Site, ...], states: dict[str, SiteState]) -> list[Site]:
+    return [site for site in sites if site.check and states[site.name].status == STATUS_LOGIN_NEEDED]

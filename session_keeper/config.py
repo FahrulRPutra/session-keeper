@@ -10,6 +10,7 @@ CREDENTIAL_TYPES = ("cookie", "local_storage", "session_storage", "request_heade
 DEFAULT_LOGIN_URL_PATTERNS = ("accounts.google.com", "/login")
 DEFAULT_REFRESH_INTERVAL_SECONDS = 300
 DEFAULT_SETTLE_SECONDS = 5
+DEFAULT_LOGIN_RECHECK_SECONDS = 30
 
 
 class ConfigError(ValueError):
@@ -48,6 +49,7 @@ class Config:
     settle_seconds: int = DEFAULT_SETTLE_SECONDS
     profile_dir: str = "/data/profile"
     session_cookies_file: str = "/data/session-cookies.json"
+    login_recheck_seconds: int = DEFAULT_LOGIN_RECHECK_SECONDS
 
     def site(self, name: str) -> Site:
         for site in self.sites:
@@ -77,7 +79,15 @@ def parse_config(raw: dict) -> Config:
         settle_seconds=int(raw.get("settle_seconds", DEFAULT_SETTLE_SECONDS)),
         profile_dir=str(raw.get("profile_dir", "/data/profile")),
         session_cookies_file=str(raw.get("session_cookies_file", "/data/session-cookies.json")),
+        login_recheck_seconds=_parse_login_recheck_seconds(raw),
     )
+
+
+def _parse_login_recheck_seconds(raw: dict) -> int:
+    seconds = int(raw.get("login_recheck_seconds", DEFAULT_LOGIN_RECHECK_SECONDS))
+    if seconds < 0:
+        raise ConfigError("login_recheck_seconds must be 0 (off) or more")
+    return seconds
 
 
 def _parse_site(item: dict) -> Site:

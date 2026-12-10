@@ -23,7 +23,9 @@ open http://localhost:6080/vnc.html         # password: VNC_PASSWORD
 ```
 
 In the noVNC window, open each site in the browser and log in. Then ask the keeper to refresh (the `refresh` tool) or
-wait for the next cycle. `GET /healthz` turns from `login_needed` to `ok` per site.
+wait: while a site with a `check` is `login_needed`, its check URL is probed every `login_recheck_seconds` with a
+plain request (no tab), and the site is refreshed as soon as the probe passes. Sites without a `check` wait for the
+next full refresh, because a page can load fine while its login happens later in JavaScript. `GET /healthz` turns from `login_needed` to `ok` per site.
 
 The login lives in the `profile` Docker volume and survives restarts. Cookies without an expiry date, which Chromium
 drops on exit, are saved after every refresh to `/data/session-cookies.json` (mode 600) and restored on start.
@@ -34,6 +36,7 @@ drops on exit, are saved after every refresh to `/data/session-cookies.json` (mo
 ```yaml
 refresh_interval_seconds: 300   # how often every site is reopened
 settle_seconds: 5               # wait after page load before reading the credential
+login_recheck_seconds: 30       # while a site needs login, probe it this often (0 = off)
 sites:
   - name: grafana               # what agents ask for
     url: https://grafana.example.com/        # page opened on every refresh

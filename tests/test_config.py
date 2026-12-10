@@ -16,6 +16,7 @@ def test_parse_config_reads_sites_and_defaults():
     assert config.settle_seconds == 5
     assert config.profile_dir == "/data/profile"
     assert config.session_cookies_file == "/data/session-cookies.json"
+    assert config.login_recheck_seconds == 30
     grafana = config.site("grafana")
     assert grafana.url == "https://grafana.example.com/"
     assert grafana.credential.type == "cookie"
@@ -37,6 +38,7 @@ def test_parse_config_reads_overrides():
         "settle_seconds": 2,
         "profile_dir": "/tmp/p",
         "session_cookies_file": "/tmp/s.json",
+        "login_recheck_seconds": 0,
         "sites": [site(login_url_patterns=["/sso"], credential={"type": "cookie", "names": ["grafana_session"]})],
     })
 
@@ -44,6 +46,7 @@ def test_parse_config_reads_overrides():
     assert config.settle_seconds == 2
     assert config.profile_dir == "/tmp/p"
     assert config.session_cookies_file == "/tmp/s.json"
+    assert config.login_recheck_seconds == 0
     assert config.site("grafana").login_url_patterns == ("/sso",)
     assert config.site("grafana").credential.names == ("grafana_session",)
 
@@ -56,6 +59,7 @@ def test_parse_config_reads_overrides():
     ({"sites": [site(credential={"type": "local_storage"})]}, "needs a key"),
     ({"sites": [site(credential={"type": "session_storage"})]}, "needs a key"),
     ({"sites": [site(credential={"type": "request_header"})]}, "needs a header"),
+    ({"login_recheck_seconds": -1, "sites": [site()]}, "login_recheck_seconds"),
 ])
 def test_parse_config_rejects_invalid(raw, message):
     with pytest.raises(ConfigError, match=message):
