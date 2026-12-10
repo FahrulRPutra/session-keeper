@@ -15,6 +15,7 @@ def test_parse_config_reads_sites_and_defaults():
     assert config.refresh_interval_seconds == 300
     assert config.settle_seconds == 5
     assert config.profile_dir == "/data/profile"
+    assert config.session_cookies_file == "/data/session-cookies.json"
     grafana = config.site("grafana")
     assert grafana.url == "https://grafana.example.com/"
     assert grafana.credential.type == "cookie"
@@ -35,12 +36,14 @@ def test_parse_config_reads_overrides():
         "refresh_interval_seconds": 60,
         "settle_seconds": 2,
         "profile_dir": "/tmp/p",
+        "session_cookies_file": "/tmp/s.json",
         "sites": [site(login_url_patterns=["/sso"], credential={"type": "cookie", "names": ["grafana_session"]})],
     })
 
     assert config.refresh_interval_seconds == 60
     assert config.settle_seconds == 2
     assert config.profile_dir == "/tmp/p"
+    assert config.session_cookies_file == "/tmp/s.json"
     assert config.site("grafana").login_url_patterns == ("/sso",)
     assert config.site("grafana").credential.names == ("grafana_session",)
 

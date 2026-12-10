@@ -47,6 +47,7 @@ class Config:
     refresh_interval_seconds: int = DEFAULT_REFRESH_INTERVAL_SECONDS
     settle_seconds: int = DEFAULT_SETTLE_SECONDS
     profile_dir: str = "/data/profile"
+    session_cookies_file: str = "/data/session-cookies.json"
 
     def site(self, name: str) -> Site:
         for site in self.sites:
@@ -75,6 +76,7 @@ def parse_config(raw: dict) -> Config:
         refresh_interval_seconds=int(raw.get("refresh_interval_seconds", DEFAULT_REFRESH_INTERVAL_SECONDS)),
         settle_seconds=int(raw.get("settle_seconds", DEFAULT_SETTLE_SECONDS)),
         profile_dir=str(raw.get("profile_dir", "/data/profile")),
+        session_cookies_file=str(raw.get("session_cookies_file", "/data/session-cookies.json")),
     )
 
 

@@ -18,6 +18,7 @@ from session_keeper.extract import (
     ready_header,
     resolve_status,
 )
+from session_keeper.session_store import load_session_cookies, save_session_cookies
 
 log = logging.getLogger("session_keeper")
 
@@ -62,6 +63,25 @@ class SessionKeeper:
             args=CHROMIUM_ARGS,
             ignore_default_args=IGNORED_DEFAULT_ARGS,
         )
+        await self._restore_session_cookies()
+
+    async def _restore_session_cookies(self) -> None:
+        cookies = load_session_cookies(self.config.session_cookies_file)
+        if not cookies:
+            return
+        try:
+            await self._context.add_cookies(cookies)
+        except Exception as exc:  # a stale or malformed cookie must not stop startup
+            log.warning("could not restore session cookies: %s", type(exc).__name__)
+            return
+        log.info("restored session cookies count=%d", len(cookies))
+
+    async def _persist_session_cookies(self) -> None:
+        # Chromium drops cookies without an expiry when it exits, so they are kept outside the profile.
+        try:
+            save_session_cookies(self.config.session_cookies_file, await self._context.cookies())
+        except OSError as exc:
+            log.warning("could not save session cookies: %s", type(exc).__name__)
 
     async def stop(self) -> None:
         if self._context:
@@ -87,6 +107,7 @@ class SessionKeeper:
                 state = SiteState(site=name, status=STATUS_ERROR, error=type(exc).__name__ + ": " + str(exc)[:200],
                                   refreshed_at=_now())
             self.states[name] = state
+            await self._persist_session_cookies()
             log.info("refreshed site=%s status=%s", name, state.status)
             return state
 

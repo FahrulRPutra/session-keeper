@@ -25,7 +25,9 @@ open http://localhost:6080/vnc.html         # password: VNC_PASSWORD
 In the noVNC window, open each site in the browser and log in. Then ask the keeper to refresh (the `refresh` tool) or
 wait for the next cycle. `GET /healthz` turns from `login_needed` to `ok` per site.
 
-The login lives in the `profile` Docker volume and survives restarts. `docker compose down -v` deletes it.
+The login lives in the `profile` Docker volume and survives restarts. Cookies without an expiry date, which Chromium
+drops on exit, are saved after every refresh to `/data/session-cookies.json` (mode 600) and restored on start.
+`docker compose down -v` deletes both.
 
 ## Config
 
