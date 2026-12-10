@@ -1,0 +1,66 @@
+import pytest
+
+from session_keeper.config import ConfigError, parse_config
+
+
+def site(**overrides):
+    base = {"name": "grafana", "url": "https://grafana.example.com/", "credential": {"type": "cookie"}}
+    base.update(overrides)
+    return base
+
+
+def test_parse_config_reads_sites_and_defaults():
+    config = parse_config({"sites": [site(check={"url": "https://grafana.example.com/api/user"})]})
+
+    assert config.refresh_interval_seconds == 300
+    assert config.settle_seconds == 5
+    assert config.profile_dir == "/data/profile"
+    grafana = config.site("grafana")
+    assert grafana.url == "https://grafana.example.com/"
+    assert grafana.credential.type == "cookie"
+    assert grafana.credential.names == ()
+    assert grafana.check.url == "https://grafana.example.com/api/user"
+    assert grafana.check.expect_status == 200
+    assert grafana.login_url_patterns == ("accounts.google.com", "/login")
+
+
+def test_parse_config_defaults_credential_to_cookie():
+    config = parse_config({"sites": [{"name": "a", "url": "https://a.example/"}]})
+
+    assert config.site("a").credential.type == "cookie"
+
+
+def test_parse_config_reads_overrides():
+    config = parse_config({
+        "refresh_interval_seconds": 60,
+        "settle_seconds": 2,
+        "profile_dir": "/tmp/p",
+        "sites": [site(login_url_patterns=["/sso"], credential={"type": "cookie", "names": ["grafana_session"]})],
+    })
+
+    assert config.refresh_interval_seconds == 60
+    assert config.settle_seconds == 2
+    assert config.profile_dir == "/tmp/p"
+    assert config.site("grafana").login_url_patterns == ("/sso",)
+    assert config.site("grafana").credential.names == ("grafana_session",)
+
+
+@pytest.mark.parametrize("raw, message", [
+    ({}, "at least one site"),
+    ({"sites": [{"name": "a"}]}, "name and a url"),
+    ({"sites": [site(), site()]}, "unique"),
+    ({"sites": [site(credential={"type": "password"})]}, "credential type"),
+    ({"sites": [site(credential={"type": "local_storage"})]}, "needs a key"),
+    ({"sites": [site(credential={"type": "session_storage"})]}, "needs a key"),
+    ({"sites": [site(credential={"type": "request_header"})]}, "needs a header"),
+])
+def test_parse_config_rejects_invalid(raw, message):
+    with pytest.raises(ConfigError, match=message):
+        parse_config(raw)
+
+
+def test_site_lookup_rejects_unknown_name():
+    config = parse_config({"sites": [site()]})
+
+    with pytest.raises(ConfigError, match="unknown site: nope"):
+        config.site("nope")

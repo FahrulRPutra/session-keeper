@@ -1,0 +1,16 @@
+services:
+  session-keeper:
+    build: .
+    image: session-keeper:local
+    env_file: .env
+    ports:
+      - "127.0.0.1:6080:6080"
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
+      - profile:/data
+    shm_size: "1gb"
+    restart: unless-stopped
+
+volumes:
+  profile:

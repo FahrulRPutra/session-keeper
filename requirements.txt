@@ -1,0 +1,7 @@
+playwright==1.49.1
+mcp==1.9.4
+# mcp 1.9.4 imports pydantic internals that later pydantic releases removed.
+pydantic==2.11.7
+starlette==0.46.2
+uvicorn==0.34.0
+PyYAML==6.0.2

@@ -1,0 +1,38 @@
+# Copy to config.yaml and edit. Each site is opened in the logged-in browser every
+# refresh_interval_seconds, so the site rotates its own tokens; then the credential is read.
+refresh_interval_seconds: 300
+settle_seconds: 5
+
+sites:
+  - name: grafana
+    url: https://grafana.example.com/
+    check:
+      url: https://grafana.example.com/api/user
+      expect_status: 200
+    credential:
+      type: cookie
+
+  - name: internal-tool
+    url: https://tool.internal.example.com/
+    credential:
+      type: cookie
+      names: [session_id]
+
+  # Other credential types, for reference:
+  #
+  # - name: some-spa
+  #   url: https://app.example.com/
+  #   credential:
+  #     type: local_storage          # or session_storage
+  #     key: access_token
+  #     header_template: "Authorization: Bearer {value}"
+  #
+  # - name: some-api
+  #   url: https://app.example.com/
+  #   credential:
+  #     type: request_header         # captured from the page's own requests
+  #     header: Authorization
+  #     url_pattern: "^https://api\\.example\\.com/"
+  #
+  # cookie also accepts `names: [cookie_a, cookie_b]` to return only those cookies, and every
+  # site accepts `login_url_patterns` (default: accounts.google.com, /login).
