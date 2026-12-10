@@ -44,6 +44,7 @@ settle_seconds: 5               # wait after page load before reading the creden
 login_recheck_seconds: 30       # while a site needs login, probe it this often (0 = off)
 login_pause_seconds: 300       # defer other refreshes while a login tab is this young (0 = never)
 config_watch_seconds: 5        # reload config/config.yaml when it changes (0 = off)
+allowed_hosts: [localhost, 127.0.0.1, "::1"]   # Host headers accepted; ["*"] = any
 sites:
   - name: grafana               # what agents ask for
     url: https://grafana.example.com/        # page opened on every refresh
@@ -87,6 +88,9 @@ claude mcp add --transport http session-keeper http://localhost:8787/mcp/ \
 
 - Ports bind to `127.0.0.1` only. noVNC needs `VNC_PASSWORD`; MCP needs `SESSION_KEEPER_TOKEN`. `/healthz` is open
   and shows only site names and statuses.
+- Requests whose `Host` header is not in `allowed_hosts` get 403, `/healthz` included. This stops a web page that
+  points its own domain at 127.0.0.1 (DNS rebinding) from reaching the API. Add a name here if you call the keeper
+  under another host, for example `session-keeper` from another container.
 - Credential values are never logged. The browser profile holds live sessions: keep the volume on your machine and
   never bake it into an image.
 - The keeper extends sessions for as long as it runs. Check that this is acceptable for each site before adding it.

@@ -12,6 +12,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from session_keeper.config import ConfigError, load_config
+from session_keeper.extract import is_allowed_host
 from session_keeper.keeper import SessionKeeper
 
 log = logging.getLogger("session_keeper")
@@ -93,19 +94,25 @@ async def health(_: Request) -> JSONResponse:
     return JSONResponse({state.site: state.status for state in keeper.states.values()})
 
 
-def require_token(app):
+def guard_requests(app):
     async def guarded(scope, receive, send):
-        if scope["type"] == "http" and scope["path"] != HEALTH_PATH and not _authorized(scope):
-            response = JSONResponse({"error": "unauthorized"}, status_code=401)
-            await response(scope, receive, send)
+        if scope["type"] != "http":
+            await app(scope, receive, send)
+            return
+        headers = dict(scope.get("headers") or [])
+        # A web page can point its own domain at 127.0.0.1 (DNS rebinding); its requests still carry that Host.
+        if not is_allowed_host(headers.get(b"host", b"").decode(), keeper.config.allowed_hosts):
+            await JSONResponse({"error": "host not allowed"}, status_code=403)(scope, receive, send)
+            return
+        if scope["path"] != HEALTH_PATH and not _authorized(headers):
+            await JSONResponse({"error": "unauthorized"}, status_code=401)(scope, receive, send)
             return
         await app(scope, receive, send)
 
     return guarded
 
 
-def _authorized(scope) -> bool:
-    headers = dict(scope.get("headers") or [])
+def _authorized(headers: dict) -> bool:
     supplied = headers.get(b"authorization", b"").decode()
     return hmac.compare_digest(supplied, f"Bearer {TOKEN}")
 
@@ -116,7 +123,7 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     await keeper.start()
-    server = uvicorn.Server(uvicorn.Config(require_token(mcp.streamable_http_app()), host=HOST, port=PORT,
+    server = uvicorn.Server(uvicorn.Config(guard_requests(mcp.streamable_http_app()), host=HOST, port=PORT,
                                            log_level="warning"))
     try:
         await asyncio.gather(server.serve(), keeper.run_forever(), watch_config_file())

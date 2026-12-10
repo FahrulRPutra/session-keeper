@@ -13,6 +13,8 @@ DEFAULT_SETTLE_SECONDS = 5
 DEFAULT_LOGIN_RECHECK_SECONDS = 30
 DEFAULT_LOGIN_PAUSE_SECONDS = 300
 DEFAULT_CONFIG_WATCH_SECONDS = 5
+DEFAULT_ALLOWED_HOSTS = ("localhost", "127.0.0.1", "::1")
+ANY_HOST = "*"
 
 
 class ConfigError(ValueError):
@@ -54,6 +56,7 @@ class Config:
     login_recheck_seconds: int = DEFAULT_LOGIN_RECHECK_SECONDS
     login_pause_seconds: int = DEFAULT_LOGIN_PAUSE_SECONDS
     config_watch_seconds: int = DEFAULT_CONFIG_WATCH_SECONDS
+    allowed_hosts: tuple[str, ...] = DEFAULT_ALLOWED_HOSTS
 
     def site(self, name: str) -> Site:
         for site in self.sites:
@@ -86,7 +89,15 @@ def parse_config(raw: dict) -> Config:
         login_recheck_seconds=_parse_off_or_seconds(raw, "login_recheck_seconds", DEFAULT_LOGIN_RECHECK_SECONDS),
         login_pause_seconds=_parse_off_or_seconds(raw, "login_pause_seconds", DEFAULT_LOGIN_PAUSE_SECONDS),
         config_watch_seconds=_parse_off_or_seconds(raw, "config_watch_seconds", DEFAULT_CONFIG_WATCH_SECONDS),
+        allowed_hosts=_parse_allowed_hosts(raw),
     )
+
+
+def _parse_allowed_hosts(raw: dict) -> tuple[str, ...]:
+    hosts = raw.get("allowed_hosts", list(DEFAULT_ALLOWED_HOSTS))
+    if not isinstance(hosts, list) or not hosts or not all(isinstance(host, str) and host for host in hosts):
+        raise ConfigError(f"allowed_hosts must be a non-empty list of host names, or [\"{ANY_HOST}\"] to allow any")
+    return tuple(host.lower() for host in hosts)
 
 
 def _parse_off_or_seconds(raw: dict, key: str, default: int) -> int:

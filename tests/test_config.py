@@ -19,6 +19,7 @@ def test_parse_config_reads_sites_and_defaults():
     assert config.login_recheck_seconds == 30
     assert config.login_pause_seconds == 300
     assert config.config_watch_seconds == 5
+    assert config.allowed_hosts == ("localhost", "127.0.0.1", "::1")
     grafana = config.site("grafana")
     assert grafana.url == "https://grafana.example.com/"
     assert grafana.credential.type == "cookie"
@@ -43,6 +44,7 @@ def test_parse_config_reads_overrides():
         "login_recheck_seconds": 0,
         "login_pause_seconds": 60,
         "config_watch_seconds": 0,
+        "allowed_hosts": ["LocalHost", "session-keeper"],
         "sites": [site(login_url_patterns=["/sso"], credential={"type": "cookie", "names": ["grafana_session"]})],
     })
 
@@ -53,6 +55,7 @@ def test_parse_config_reads_overrides():
     assert config.login_recheck_seconds == 0
     assert config.login_pause_seconds == 60
     assert config.config_watch_seconds == 0
+    assert config.allowed_hosts == ("localhost", "session-keeper")
     assert config.site("grafana").login_url_patterns == ("/sso",)
     assert config.site("grafana").credential.names == ("grafana_session",)
 
@@ -68,6 +71,9 @@ def test_parse_config_reads_overrides():
     ({"login_recheck_seconds": -1, "sites": [site()]}, "login_recheck_seconds"),
     ({"login_pause_seconds": -1, "sites": [site()]}, "login_pause_seconds"),
     ({"config_watch_seconds": -1, "sites": [site()]}, "config_watch_seconds"),
+    ({"allowed_hosts": [], "sites": [site()]}, "allowed_hosts"),
+    ({"allowed_hosts": "localhost", "sites": [site()]}, "allowed_hosts"),
+    ({"allowed_hosts": [""], "sites": [site()]}, "allowed_hosts"),
 ])
 def test_parse_config_rejects_invalid(raw, message):
     with pytest.raises(ConfigError, match=message):

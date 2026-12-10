@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
-from session_keeper.config import Credential
+from session_keeper.config import ANY_HOST, Credential
 
 STATUS_OK = "ok"
 STATUS_LOGIN_NEEDED = "login_needed"
@@ -38,3 +38,16 @@ def resolve_status(final_url: str, login_patterns: tuple[str, ...], check_status
     if not value:
         return STATUS_LOGIN_NEEDED
     return STATUS_OK
+
+
+def host_without_port(host_header: str) -> str:
+    host = host_header.strip().lower()
+    if host.startswith("["):
+        return host[1:host.find("]")] if "]" in host else host[1:]
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
+def is_allowed_host(host_header: str, allowed_hosts: tuple[str, ...]) -> bool:
+    if ANY_HOST in allowed_hosts:
+        return True
+    return bool(host_header) and host_without_port(host_header) in allowed_hosts
